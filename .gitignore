@@ -1,0 +1,7 @@
+build/
+askgpt
+*.o
+.context.json
+.reasoning.json
+.env
+config.json
