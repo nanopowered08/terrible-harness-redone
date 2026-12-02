@@ -32,14 +32,15 @@ OR: MinGW's gcc works too.
 
 | app | mean (ms) | σ (ms) | min (ms) | max (ms) |
 |---|---|---|---|---|
-| askgpt-c | 73.0 ± | 8.4 | 55.2 | 93.3 |
-| askgpt | 1765.5 ± | 129.0 | 1645.3 | 2530.9 |
+| askgpt-c | 48.7 | 11.2 | 34.1 | 76.2 |
+| askgpt-c (with asan/ubsan) | 73.0 | 8.4 | 55.2 | 93.3 |
+| askgpt | 1765.5 | 129.0 | 1645.3 | 2530.9 |
 
-The original AskGPT built in TypeScript is about 24 times slower than AskGPT-C.
+The original AskGPT built in TypeScript is about 24 times slower than AskGPT-C, built with ASan/UBsan.
+
+The original AskGPT is also ~39 times slower than AskGPT-C in Release.
 
 Basically AskGPT-C starts faster than you blinking.
-
-And this is with address sanitizers on by the way, isnt even Release!
 
 ## So why the fuck did you ask Gemini 4 Hydrogen to rewrite it?
 
