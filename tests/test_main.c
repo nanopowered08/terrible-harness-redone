@@ -335,6 +335,202 @@ static void test_e2e_mock_sse_server(void) {
     assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
 }
 
+static void test_provider_presets(void) {
+    assert(config_is_known_preset("groq") == true);
+    assert(config_is_known_preset("openai") == true);
+    assert(config_is_known_preset("openrouter") == true);
+    assert(config_is_known_preset("ollama") == true);
+    assert(config_is_known_preset("custom") == true);
+    assert(config_is_known_preset("unknown") == false);
+
+    assert(strcmp(default_base_url_for_provider("groq"), "https://api.groq.com/openai/v1") == 0);
+    assert(strcmp(default_base_url_for_provider("openai"), "https://api.openai.com/v1") == 0);
+    assert(strcmp(default_base_url_for_provider("openrouter"), "https://openrouter.ai/api/v1") == 0);
+    assert(strcmp(default_base_url_for_provider("ollama"), "http://localhost:11434/v1") == 0);
+
+    assert(strcmp(preset_env_var_for_provider("groq"), "GROQ_API_KEY") == 0);
+    assert(strcmp(preset_env_var_for_provider("openai"), "OPENAI_API_KEY") == 0);
+    assert(strcmp(preset_env_var_for_provider("openrouter"), "OPENROUTER_API_KEY") == 0);
+    assert(preset_env_var_for_provider("ollama") == NULL);
+
+    /* Isolate HOME/TERRIBLE_HARNESS_HOME and provider env vars for config_load tests */
+    char tmp_home[] = "/tmp/askgpt_home_XXXXXX";
+    assert(mkdtemp(tmp_home) != NULL);
+    setenv("HOME", tmp_home, 1);
+    setenv("TERRIBLE_HARNESS_HOME", tmp_home, 1);
+    unsetenv("GROQ_API_KEY");
+    unsetenv("OPENAI_API_KEY");
+    unsetenv("OPENROUTER_API_KEY");
+    unsetenv("ASKGPT_API_KEY");
+    unsetenv("ASKGPT_BASE_URL");
+    unsetenv("OPENAI_BASE_URL");
+    unsetenv("OLLAMA_HOST");
+    unsetenv("OLLAMA_API_KEY");
+    unsetenv("MODEL");
+
+    /* Groq env resolution */
+    setenv("GROQ_API_KEY", "gsk_test_123", 1);
+    AskGptConfig *cfg = config_load(NULL);
+    assert(cfg != NULL);
+    assert(strcmp(cfg->provider, "groq") == 0);
+    assert(strcmp(cfg->base_url, "https://api.groq.com/openai/v1") == 0);
+    assert(strcmp(cfg->api_key, "gsk_test_123") == 0);
+    assert(strcmp(cfg->model, "openai/gpt-oss-120b") == 0);
+
+    /* Switching via -p ollama clears groq key and resolves localhost/v1 */
+    assert(config_apply_cli_overrides(cfg, "ollama", NULL, NULL, false, false));
+    assert(strcmp(cfg->provider, "ollama") == 0);
+    assert(strcmp(cfg->base_url, "http://localhost:11434/v1") == 0);
+    assert(cfg->api_key == NULL);
+    assert(strcmp(cfg->model, "llama3.2") == 0);
+    config_free(cfg);
+    unsetenv("GROQ_API_KEY");
+
+    /* OpenRouter env resolution */
+    setenv("OPENROUTER_API_KEY", "sk-or-test", 1);
+    cfg = config_load(NULL);
+    assert(cfg != NULL);
+    assert(strcmp(cfg->provider, "openrouter") == 0);
+    assert(strcmp(cfg->base_url, "https://openrouter.ai/api/v1") == 0);
+    assert(strcmp(cfg->api_key, "sk-or-test") == 0);
+    config_free(cfg);
+    unsetenv("OPENROUTER_API_KEY");
+
+    /* OpenAI env resolution */
+    setenv("OPENAI_API_KEY", "sk-openai-test", 1);
+    cfg = config_load(NULL);
+    assert(cfg != NULL);
+    assert(strcmp(cfg->provider, "openai") == 0);
+    assert(strcmp(cfg->base_url, "https://api.openai.com/v1") == 0);
+    assert(strcmp(cfg->api_key, "sk-openai-test") == 0);
+    config_free(cfg);
+    unsetenv("OPENAI_API_KEY");
+
+    /* Ollama env resolution (appends /v1 and leaves api_key NULL) */
+    setenv("OLLAMA_HOST", "http://127.0.0.1:11434", 1);
+    cfg = config_load(NULL);
+    assert(cfg != NULL);
+    assert(strcmp(cfg->provider, "ollama") == 0);
+    assert(strcmp(cfg->base_url, "http://127.0.0.1:11434/v1") == 0);
+    assert(cfg->api_key == NULL);
+    config_free(cfg);
+    unsetenv("OLLAMA_HOST");
+
+    /* Custom env resolution */
+    setenv("ASKGPT_BASE_URL", "http://127.0.0.1:8080/v1/", 1);
+    setenv("ASKGPT_API_KEY", "custom-secret", 1);
+    cfg = config_load(NULL);
+    assert(cfg != NULL);
+    assert(strcmp(cfg->provider, "custom") == 0);
+    assert(strcmp(cfg->base_url, "http://127.0.0.1:8080/v1") == 0);
+    assert(strcmp(cfg->api_key, "custom-secret") == 0);
+    config_free(cfg);
+    unsetenv("ASKGPT_BASE_URL");
+    unsetenv("ASKGPT_API_KEY");
+
+    rmdir(tmp_home);
+}
+
+static void test_ollama_no_auth_header(void) {
+    int srv = socket(AF_INET, SOCK_STREAM, 0);
+    assert(srv >= 0);
+    int opt = 1;
+    setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr;
+    memset(&addr, 0, sizeof(addr));
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    addr.sin_port = 0;
+    assert(bind(srv, (struct sockaddr *)&addr, sizeof(addr)) == 0);
+    assert(listen(srv, 4) == 0);
+
+    socklen_t alen = sizeof(addr);
+    assert(getsockname(srv, (struct sockaddr *)&addr, &alen) == 0);
+    unsigned port = ntohs(addr.sin_port);
+
+    pid_t pid = fork();
+    assert(pid >= 0);
+    if (pid == 0) {
+        int cfd = accept(srv, NULL, NULL);
+        if (cfd < 0) _exit(1);
+
+        char buf[4096];
+        StrBuf req;
+        sb_init(&req);
+        for (;;) {
+            ssize_t n = recv(cfd, buf, sizeof(buf), 0);
+            if (n <= 0) break;
+            sb_append_n(&req, buf, (size_t)n);
+            char *hdr_end = strstr(req.data, "\r\n\r\n");
+            if (hdr_end) {
+                size_t hdr_len = (size_t)(hdr_end - req.data) + 4;
+                size_t content_len = 0;
+                const char *cl = strstr(req.data, "Content-Length:");
+                if (!cl) cl = strstr(req.data, "content-length:");
+                if (cl) content_len = (size_t)strtoul(cl + 15, NULL, 10);
+                if (req.len >= hdr_len + content_len) break;
+            }
+        }
+
+        /* Must NOT contain any Authorization header when api_key is NULL */
+        int bad = (strstr(req.data, "Authorization:") != NULL ||
+                   strstr(req.data, "authorization:") != NULL) ? 1 : 0;
+        sb_free(&req);
+
+        const char *resp = bad
+            ? "HTTP/1.1 400 Bad Request\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nUnexpected Authorization header"
+            : "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n"
+              "data: {\"choices\":[{\"delta\":{\"content\":\"Ollama OK\"}}]}\n\n"
+              "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n"
+              "data: [DONE]\n\n";
+        size_t rlen = strlen(resp);
+        size_t sent = 0;
+        while (sent < rlen) {
+            ssize_t w = send(cfd, resp + sent, rlen - sent, 0);
+            if (w <= 0) break;
+            sent += (size_t)w;
+        }
+        close(cfd);
+        close(srv);
+        _exit(bad);
+    }
+    close(srv);
+
+    char url[128];
+    snprintf(url, sizeof(url), "http://127.0.0.1:%u/v1", port);
+
+    AskGptConfig cfg = {
+        .provider = "ollama",
+        .model = "llama3.2",
+        .api_key = NULL,
+        .base_url = url,
+        .thinking_visible = false,
+        .auto_approve = true,
+        .max_steps = 5,
+        .provider_options = NULL,
+        .loaded_path = NULL
+    };
+
+    ReasoningManager rm;
+    reasoning_init(&rm, false, "llama3.2");
+
+    char *reply = NULL;
+    bool aborted = false;
+    char err[256];
+    bool ok = openai_run_turn(&cfg, NULL, "hi", NULL, 0, NULL, false, &rm, &reply, &aborted, err, sizeof(err));
+    assert(ok == true);
+    assert(aborted == false);
+    assert(reply != NULL && strcmp(reply, "Ollama OK") == 0);
+
+    free(reply);
+    reasoning_free(&rm);
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+    assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 int main(void) {
     curl_global_init(CURL_GLOBAL_DEFAULT);
     printf("Running askgpt-c tests:\n");
@@ -345,6 +541,8 @@ int main(void) {
     RUN_TEST(test_tools_guard_and_exec);
     RUN_TEST(test_sse_tool_accum);
     RUN_TEST(test_e2e_mock_sse_server);
+    RUN_TEST(test_provider_presets);
+    RUN_TEST(test_ollama_no_auth_header);
     printf("All %d tests passed!\n", tests_run);
     curl_global_cleanup();
     return 0;

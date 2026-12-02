@@ -147,47 +147,37 @@ int main(int argc, char **argv) {
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
     AskGptConfig *cfg = config_load(opt_config);
-    if (!cfg) {
+    if (!cfg && !opt_config) {
         if (opt_base_url || opt_provider) {
             cfg = calloc(1, sizeof(AskGptConfig));
-            cfg->provider = xstrdup(opt_provider ? opt_provider : "custom");
-            cfg->base_url = xstrdup(opt_base_url ? opt_base_url : default_base_url_for_provider(cfg->provider));
-            cfg->model = xstrdup(opt_model ? opt_model : default_model_for_provider(cfg->provider));
-            cfg->max_steps = DEFAULT_MAX_STEPS;
+            if (cfg) {
+                const char *prov = opt_provider ? opt_provider : "custom";
+                const char *env_key = resolve_env_api_key_for_provider(prov);
+                cfg->provider = xstrdup(prov);
+                cfg->base_url = xstrdup(opt_base_url ? opt_base_url : default_base_url_for_provider(prov));
+                cfg->api_key = env_key ? xstrdup(env_key) : NULL;
+                cfg->model = xstrdup(opt_model ? opt_model : default_model_for_provider(prov));
+                cfg->max_steps = DEFAULT_MAX_STEPS;
+            }
         } else if (isatty(STDIN_FILENO)) {
             cfg = config_run_wizard();
         }
     }
 
     if (!cfg) {
-        fprintf(stderr, "\033[31mNo configuration found. Set OPENAI_API_KEY / GROQ_API_KEY or run interactively to create config.json.\033[0m\n");
+        fprintf(stderr, "\033[31mNo configuration found. Set OPENAI_API_KEY / GROQ_API_KEY / OPENROUTER_API_KEY, use -p ollama, or run interactively to create config.json.\033[0m\n");
         sb_free(&prompt_args);
         curl_global_cleanup();
         return 1;
     }
 
-    if (opt_provider) {
-        free(cfg->provider);
-        cfg->provider = xstrdup(opt_provider);
-        if (!opt_base_url) {
-            free(cfg->base_url);
-            cfg->base_url = xstrdup(default_base_url_for_provider(opt_provider));
-        }
+    if (!config_apply_cli_overrides(cfg, opt_provider, opt_model, opt_base_url, opt_yolo, opt_think)) {
+        fprintf(stderr, "\033[31mOut of memory applying CLI overrides.\033[0m\n");
+        config_free(cfg);
+        sb_free(&prompt_args);
+        curl_global_cleanup();
+        return 1;
     }
-    if (opt_model) {
-        free(cfg->model);
-        cfg->model = xstrdup(opt_model);
-    }
-    if (opt_base_url) {
-        free(cfg->base_url);
-        cfg->base_url = xstrdup(opt_base_url);
-        size_t blen = strlen(cfg->base_url);
-        while (blen > 0 && cfg->base_url[blen - 1] == '/') {
-            cfg->base_url[--blen] = '\0';
-        }
-    }
-    if (opt_yolo) cfg->auto_approve = true;
-    if (opt_think) cfg->thinking_visible = true;
 
     unsigned char *stdin_buf = NULL;
     size_t stdin_len = 0;

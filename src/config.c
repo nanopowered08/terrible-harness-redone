@@ -175,7 +175,41 @@ const char *default_model_for_provider(const char *provider) {
     if (strcmp(provider, "groq") == 0) return "openai/gpt-oss-120b";
     if (strcmp(provider, "ollama") == 0) return "llama3.2";
     if (strcmp(provider, "openrouter") == 0) return "openai/gpt-4o-mini";
+    if (strcmp(provider, "custom") == 0) return "custom-model";
     return "gpt-4o";
+}
+
+const char *preset_env_var_for_provider(const char *provider) {
+    if (!provider) return "OPENAI_API_KEY";
+    if (strcmp(provider, "groq") == 0) return "GROQ_API_KEY";
+    if (strcmp(provider, "openai") == 0) return "OPENAI_API_KEY";
+    if (strcmp(provider, "openrouter") == 0) return "OPENROUTER_API_KEY";
+    if (strcmp(provider, "ollama") == 0) return NULL;
+    if (strcmp(provider, "custom") == 0) return "ASKGPT_API_KEY";
+    return "OPENAI_API_KEY";
+}
+
+const char *resolve_env_api_key_for_provider(const char *provider) {
+    const char *env_name = preset_env_var_for_provider(provider);
+    if (env_name) {
+        const char *v = getenv(env_name);
+        if (v && v[0] != '\0') return v;
+        return NULL;
+    }
+    if (provider && strcmp(provider, "ollama") == 0) {
+        const char *v = getenv("OLLAMA_API_KEY");
+        if (v && v[0] != '\0') return v;
+    }
+    return NULL;
+}
+
+bool config_is_known_preset(const char *provider) {
+    if (!provider) return false;
+    return strcmp(provider, "groq") == 0 ||
+           strcmp(provider, "openai") == 0 ||
+           strcmp(provider, "openrouter") == 0 ||
+           strcmp(provider, "ollama") == 0 ||
+           strcmp(provider, "custom") == 0;
 }
 
 static char *strip_trailing_slashes(const char *s) {
@@ -185,9 +219,23 @@ static char *strip_trailing_slashes(const char *s) {
     return xstrndup(s, len);
 }
 
+static char *normalize_ollama_base_url(const char *host) {
+    char *trimmed = strip_trailing_slashes(host);
+    if (!trimmed) return xstrdup(default_base_url_for_provider("ollama"));
+    size_t len = strlen(trimmed);
+    if (len >= 3 && strcmp(trimmed + len - 3, "/v1") == 0) {
+        return trimmed;
+    }
+    StrBuf sb;
+    sb_init(&sb);
+    sb_appendf(&sb, "%s/v1", trimmed);
+    free(trimmed);
+    return sb_take(&sb);
+}
+
 static char *find_config_file(const char *custom_path) {
-    if (custom_path && file_exists(custom_path)) {
-        return xstrdup(custom_path);
+    if (custom_path && custom_path[0] != '\0') {
+        return file_exists(custom_path) ? xstrdup(custom_path) : NULL;
     }
     if (file_exists("config.json")) {
         return xstrdup("config.json");
@@ -211,6 +259,10 @@ static char *find_config_file(const char *custom_path) {
 }
 
 AskGptConfig *config_load(const char *custom_path) {
+    if (custom_path && custom_path[0] != '\0' && !file_exists(custom_path)) {
+        fprintf(stderr, "\033[31mConfig file not found: %s\033[0m\n", custom_path);
+        return NULL;
+    }
     char *path = find_config_file(custom_path);
     if (!path) {
         const char *groq_key = getenv("GROQ_API_KEY");
@@ -229,8 +281,9 @@ AskGptConfig *config_load(const char *custom_path) {
         if (askgpt_base && *askgpt_base) {
             cfg->provider = xstrdup("custom");
             cfg->base_url = strip_trailing_slashes(askgpt_base);
-            cfg->api_key = askgpt_key ? xstrdup(askgpt_key) : (openai_key ? xstrdup(openai_key) : NULL);
-            cfg->model = xstrdup(model_env && *model_env ? model_env : "gpt-4o");
+            cfg->api_key = (askgpt_key && *askgpt_key) ? xstrdup(askgpt_key)
+                         : ((openai_key && *openai_key) ? xstrdup(openai_key) : NULL);
+            cfg->model = xstrdup(model_env && *model_env ? model_env : default_model_for_provider("custom"));
             return cfg;
         }
         if (groq_key && *groq_key) {
@@ -249,15 +302,16 @@ AskGptConfig *config_load(const char *custom_path) {
         }
         if ((openai_key && *openai_key) || (openai_base && *openai_base)) {
             cfg->provider = xstrdup("openai");
-            cfg->api_key = openai_key ? xstrdup(openai_key) : NULL;
+            cfg->api_key = (openai_key && *openai_key) ? xstrdup(openai_key) : NULL;
             cfg->base_url = strip_trailing_slashes(openai_base && *openai_base ? openai_base : default_base_url_for_provider("openai"));
             cfg->model = xstrdup(model_env && *model_env ? model_env : default_model_for_provider("openai"));
             return cfg;
         }
         if (ollama_host && *ollama_host) {
+            const char *okey = resolve_env_api_key_for_provider("ollama");
             cfg->provider = xstrdup("ollama");
-            cfg->api_key = xstrdup("ollama");
-            cfg->base_url = strip_trailing_slashes(ollama_host);
+            cfg->api_key = okey ? xstrdup(okey) : NULL;
+            cfg->base_url = normalize_ollama_base_url(ollama_host);
             cfg->model = xstrdup(model_env && *model_env ? model_env : default_model_for_provider("ollama"));
             return cfg;
         }
@@ -315,19 +369,18 @@ AskGptConfig *config_load(const char *custom_path) {
     }
 
     /* Env overrides matching askgpt behavior */
-    if (strcmp(cfg->provider, "groq") == 0 && getenv("GROQ_API_KEY") && *getenv("GROQ_API_KEY")) {
+    const char *env_key = resolve_env_api_key_for_provider(cfg->provider);
+    if (env_key) {
         free(cfg->api_key);
-        cfg->api_key = xstrdup(getenv("GROQ_API_KEY"));
-    } else if (strcmp(cfg->provider, "openai") == 0 && getenv("OPENAI_API_KEY") && *getenv("OPENAI_API_KEY")) {
-        free(cfg->api_key);
-        cfg->api_key = xstrdup(getenv("OPENAI_API_KEY"));
-    } else if (strcmp(cfg->provider, "openrouter") == 0 && getenv("OPENROUTER_API_KEY") && *getenv("OPENROUTER_API_KEY")) {
-        free(cfg->api_key);
-        cfg->api_key = xstrdup(getenv("OPENROUTER_API_KEY"));
+        cfg->api_key = xstrdup(env_key);
     }
     if (getenv("OPENAI_BASE_URL") && *getenv("OPENAI_BASE_URL") && strcmp(cfg->provider, "openai") == 0) {
         free(cfg->base_url);
         cfg->base_url = strip_trailing_slashes(getenv("OPENAI_BASE_URL"));
+    }
+    if (getenv("OLLAMA_HOST") && *getenv("OLLAMA_HOST") && strcmp(cfg->provider, "ollama") == 0) {
+        free(cfg->base_url);
+        cfg->base_url = normalize_ollama_base_url(getenv("OLLAMA_HOST"));
     }
     if (getenv("MODEL") && *getenv("MODEL")) {
         free(cfg->model);
@@ -337,6 +390,55 @@ AskGptConfig *config_load(const char *custom_path) {
     cfg->loaded_path = path;
     json_free(root);
     return cfg;
+}
+
+bool config_apply_cli_overrides(AskGptConfig *cfg,
+                                const char *opt_provider,
+                                const char *opt_model,
+                                const char *opt_base_url,
+                                bool opt_yolo,
+                                bool opt_think) {
+    if (!cfg) return false;
+    if (opt_provider && opt_provider[0] != '\0') {
+        bool switched = !cfg->provider || strcmp(cfg->provider, opt_provider) != 0;
+        char *new_prov = xstrdup(opt_provider);
+        if (!new_prov) return false;
+        free(cfg->provider);
+        cfg->provider = new_prov;
+
+        if (!opt_base_url && switched) {
+            char *new_url = xstrdup(default_base_url_for_provider(opt_provider));
+            if (!new_url) return false;
+            free(cfg->base_url);
+            cfg->base_url = new_url;
+        }
+        if (switched) {
+            const char *env_key = resolve_env_api_key_for_provider(opt_provider);
+            free(cfg->api_key);
+            cfg->api_key = env_key ? xstrdup(env_key) : NULL;
+            if (!opt_model) {
+                char *new_model = xstrdup(default_model_for_provider(opt_provider));
+                if (!new_model) return false;
+                free(cfg->model);
+                cfg->model = new_model;
+            }
+        }
+    }
+    if (opt_model && opt_model[0] != '\0') {
+        char *new_model = xstrdup(opt_model);
+        if (!new_model) return false;
+        free(cfg->model);
+        cfg->model = new_model;
+    }
+    if (opt_base_url && opt_base_url[0] != '\0') {
+        char *new_url = strip_trailing_slashes(opt_base_url);
+        if (!new_url) return false;
+        free(cfg->base_url);
+        cfg->base_url = new_url;
+    }
+    if (opt_yolo) cfg->auto_approve = true;
+    if (opt_think) cfg->thinking_visible = true;
+    return true;
 }
 
 static void read_prompt_line(const char *prompt, char *buf, size_t sz) {
@@ -381,8 +483,7 @@ AskGptConfig *config_run_wizard(void) {
 
     char api_key[512] = "";
     if (strcmp(prov, "ollama") == 0) {
-        read_prompt_line("API key (optional, default ollama): ", api_key, sizeof(api_key));
-        if (api_key[0] == '\0') snprintf(api_key, sizeof(api_key), "ollama");
+        read_prompt_line("API key (optional, leave empty for local): ", api_key, sizeof(api_key));
     } else {
         read_prompt_line("API key: ", api_key, sizeof(api_key));
     }

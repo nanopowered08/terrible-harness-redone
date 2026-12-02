@@ -43,6 +43,15 @@ char *get_global_system_file(void);
 
 const char *default_base_url_for_provider(const char *provider);
 const char *default_model_for_provider(const char *provider);
+const char *preset_env_var_for_provider(const char *provider);
+const char *resolve_env_api_key_for_provider(const char *provider);
+bool config_is_known_preset(const char *provider);
+bool config_apply_cli_overrides(AskGptConfig *cfg,
+                                const char *opt_provider,
+                                const char *opt_model,
+                                const char *opt_base_url,
+                                bool opt_yolo,
+                                bool opt_think);
 
 AskGptConfig *config_load(const char *custom_path);
 AskGptConfig *config_run_wizard(void);
