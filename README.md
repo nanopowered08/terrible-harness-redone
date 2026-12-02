@@ -28,6 +28,19 @@ For Windows users, just cl the entire thing and hope it compiles.
 
 OR: MinGW's gcc works too.
 
+## Benchmarking booting to the REPL
+
+| app | mean (ms) | σ (ms) | min (ms) | max (ms) |
+|---|---|---|---|---|
+| askgpt-c | 73.0 ± | 8.4 | 55.2 | 93.3 |
+| askgpt | 1765.5 ± | 129.0 | 1645.3 | 2530.9 |
+
+The original AskGPT built in TypeScript is about 24 times slower than AskGPT-C.
+
+Basically AskGPT-C starts faster than you blinking.
+
+And this is with address sanitizers on by the way, isnt even Release!
+
 ## So why the fuck did you ask Gemini 4 Hydrogen to rewrite it?
 
 ...
@@ -44,3 +57,16 @@ What is there:
 - Provider (Gemini routes to OpenAI's own endpoint: do not use!)
 - Base URL being changable (CLI flags only)
 - Everything else v1.1.0 of original AskGPT has (Image support via `cat`)
+
+## Patch Notes!
+
+Fuck SemVer.
+- 1: Antigravity massacred my usage quota
+
+## Acknowledgements
+
+- The neuron in my brain that just so happened to misfire
+- My understimulation
+- Antigravity
+- Clang
+- Gemini 4 Hydrogen, somehow a better MVP than Gemini 3.8 Flash

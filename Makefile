@@ -5,7 +5,7 @@ ifeq ($(strip $(PKG_LIBS)),)
 PKG_LIBS   := -lcurl
 endif
 
-WARN_FLAGS := -Wall -Wextra -Werror=implicit-function-declaration -Wshadow -Wformat=2
+WARN_FLAGS := -Wall -Wextra -Werror=implicit-function-declaration -Wshadow -Wformat=2 -Wpedantic
 SAN_FLAGS  := -fsanitize=address,undefined -fno-omit-frame-pointer
 BASE_CFLAGS := -std=c11 -D_POSIX_C_SOURCE=200809L -Iinclude $(PKG_CFLAGS) $(WARN_FLAGS)
 
