@@ -20,6 +20,7 @@ typedef struct {
     bool thinking_visible;
     bool auto_approve;
     int max_steps;
+    int max_tokens;
     JsonValue *provider_options; /* Optional extra JSON object merged into request */
     char *loaded_path;
 } AskGptConfig;
