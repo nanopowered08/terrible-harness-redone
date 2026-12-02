@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/banner.png" alt="terrible-harness" width="720">
+</p>
+
 # This is... a throwback, ngl
 
 Welcome back to Terrible-Harness.
