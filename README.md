@@ -1,58 +1,42 @@
-# askgpt-c
+# This is... a throwback, ngl
 
-Native C11 rewrite of AskGPT (`terrible-harness`) focused on instant startup, zero `node_modules` bloat, and OpenAI-compatible `/chat/completions` streaming with tool calling.
+Welcome back to Terrible-Harness.
 
-## Build & Test
+> [!NOTE]
+> **I WILL still call it AskGPT.** Keeping the legacy intact.
 
-Requires `clang` (or `gcc`) and `libcurl` (`pkg-config libcurl`).
+If you haven't already make sure to read [the original README.](https://github.com/nanopowered08/askgpt)
+
+It'll show you what the C remake is doing.
+
+> [!WARNING]
+> Gemini support for AskGPT, along with Anthropic support isn't here.
+
+## Build It.
+
+Easy: the only dependency is libcurl, so:
 
 ```bash
-# Build with AddressSanitizer + UndefinedBehaviorSanitizer + strict warnings
-make
-
-# Run unit and mock HTTP SSE end-to-end tests
-make test
-
-# Build optimized release binary (no sanitizers)
 make release
 ```
 
-## Usage
+For Windows users, just cl the entire thing and hope it compiles.
 
-```bash
-# Interactive REPL
-./askgpt
+OR: MinGW's gcc works too.
 
-# One-shot prompt
-./askgpt "Explain ELF dynamic linking in 3 bullets"
+## So why the fuck did you ask Gemini 4 Hydrogen to rewrite it?
 
-# Piped stdin or image
-cat main.c | ./askgpt "Review this code"
-cat screenshot.png | ./askgpt "What is on this screen?"
+...
 
-# Custom OpenAI-compatible endpoint
-./askgpt -b http://127.0.0.1:8080/v1 -m local-model --yolo "List files here"
-```
+**Because I was bored as fuck.**
 
-### CLI Flags
+## What isn't implemented yet?
 
-- `-p, --provider <name>` — `openai`, `groq`, `ollama`, `openrouter`, or `custom`
-- `-m, --model <model>` — Model identifier
-- `-b, --base-url <url>` — Override OpenAI-compatible base URL
-- `-c, --config <path>` — Path to `config.json`
-- `--stateless` — Skip reading/writing `.context.json`
-- `--think` — Show reasoning output (`reasoning`, `reasoning_content`, `<think>`)
-- `--yolo` — Auto-approve tool calls without `[y/N]` prompts
-- `--clear` — Clear `.context.json` and exit
-- `-v, --version`, `-h, --help`
+Like 80% of AskGPT isn't implemented yet
 
-### REPL Commands & Shortcuts
+What is there:
 
-- `Ctrl+T` (during generation) — Toggle thinking visibility live and reveal buffered thoughts
-- `Ctrl+C` (during generation) — Abort the current stream cleanly
-- `/clear`, `/think`, `/reasoning`, `/tools`, `/model`, `/system`, `/system global|local`, `/help`, `/exit`
-- `/file=<path>` and `/image=<path>` — Inline text files or attach images to a turn
-
-### Configuration Compatibility
-
-Reads existing AskGPT configs in order: `-c <path>`, `./config.json`, `$TERRIBLE_HARNESS_HOME/config.json` (`~/.terrible-harness/config.json`), `~/.askgpt/config.json`, plus `.env` and environment variables (`GROQ_API_KEY`, `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_BASE_URL`, `OLLAMA_HOST`, `ASKGPT_BASE_URL`, `ASKGPT_API_KEY`, `MODEL`).
+- The most classic MX: `cat src/main.c | askgpt "Read this hell of a monster"`
+- Provider (Gemini routes to OpenAI's own endpoint: do not use!)
+- Base URL being changable (CLI flags only)
+- Everything else v1.1.0 of original AskGPT has (Image support via `cat`)
