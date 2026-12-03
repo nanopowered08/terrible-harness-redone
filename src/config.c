@@ -164,6 +164,7 @@ void load_dotenv_files(void) {
 
 const char *default_base_url_for_provider(const char *provider) {
     if (!provider) return "https://api.openai.com/v1";
+    if (strcmp(provider, "google") == 0) return "https://generativelanguage.googleapis.com/v1beta/openai/";
     if (strcmp(provider, "groq") == 0) return "https://api.groq.com/openai/v1";
     if (strcmp(provider, "ollama") == 0) return "http://localhost:11434/v1";
     if (strcmp(provider, "openrouter") == 0) return "https://openrouter.ai/api/v1";
@@ -172,6 +173,7 @@ const char *default_base_url_for_provider(const char *provider) {
 
 const char *default_model_for_provider(const char *provider) {
     if (!provider) return "gpt-4o";
+    if (strcmp(provider, "gemini") == 0) return "gemini-3.5-flash-lite";
     if (strcmp(provider, "groq") == 0) return "openai/gpt-oss-120b";
     if (strcmp(provider, "ollama") == 0) return "llama3.2";
     if (strcmp(provider, "openrouter") == 0) return "openai/gpt-4o-mini";

@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define ASKGPT_VERSION "3.0.0-c"
+#define ASKGPT_VERSION "1.0.0-c"
 #define CONTEXT_FILE   ".context.json"
 #define SYSTEM_FILE    ".system.txt"
 #define REASONING_FILE ".reasoning.json"
