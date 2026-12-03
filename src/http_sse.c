@@ -138,6 +138,7 @@ bool http_post_sse(const char *url,
     curl_easy_setopt(easy, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(easy, CURLOPT_CONNECTTIMEOUT, 20L);
     curl_easy_setopt(easy, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(easy, CURLOPT_DNS_SERVERS, "1.1.1.1,8.8.8.8");
 
     curl_multi_add_handle(multi, easy);
 

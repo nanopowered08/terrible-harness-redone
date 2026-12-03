@@ -56,5 +56,22 @@ $(TEST_BIN): $(CORE_OBJS) $(TEST_OBJ)
 test: $(TEST_BIN)
 	./$(TEST_BIN)
 
+MUSL_DEPS ?= $(HOME)/musl-deps
+
+STATIC_CFLAGS := -std=c11 -D_POSIX_C_SOURCE=200809L -D_XOPEN_SOURCE=700 \
+                 -D_DEFAULT_SOURCE -Iinclude -I$(MUSL_DEPS)/include \
+                 -DCURL_STATICLIB -DASKGPT_STATIC_DNS \
+                 -Os -ffunction-sections -fdata-sections
+STATIC_LDFLAGS := -static -s -Wl,--gc-sections
+STATIC_LIBS := -L$(MUSL_DEPS)/lib -lcurl -lcares -lssl -lcrypto -lz
+
+static:
+	MUSL_DEPS=$(MUSL_DEPS) ./scripts/static-deps.sh
+	$(MAKE) clean
+	$(MAKE) CC="$$(cat $(MUSL_DEPS)/cc.txt)" \
+	        CFLAGS="$(STATIC_CFLAGS)" \
+	        LDFLAGS="$(STATIC_LDFLAGS)" \
+	        LDLIBS="$(STATIC_LIBS)"
+
 clean:
 	rm -rf build $(TARGET)
