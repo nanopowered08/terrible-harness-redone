@@ -8,6 +8,8 @@ Welcome back to Terrible-Harness.
 
 > [!NOTE]
 > **I WILL still call it AskGPT.** Keeping the legacy intact.
+>
+> Wait. **I have a feeling this will be divergent.** Oh well.
 
 If you haven't already make sure to read [the original README.](https://github.com/nanopowered08/askgpt)
 
