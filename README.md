@@ -24,7 +24,13 @@ Easy: the only dependency is libcurl, so:
 make release
 ```
 
-For Windows users, just cl the entire thing and hope it compiles.
+For portable versions, make sure you have Zig installed or you have Alpine or any other musl-based system. Then run
+
+```bash
+make static
+```
+
+For Windows users, just cl the entire thing and hope it compiles. It IS likely to compile though, since it's ISO C11.
 
 OR: MinGW's gcc works too.
 
