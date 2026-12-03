@@ -14,7 +14,7 @@ If you haven't already make sure to read [the original README.](https://github.c
 It'll show you what the C remake is doing.
 
 > [!WARNING]
-> Gemini support for AskGPT, along with Anthropic support isn't here.
+> Anthropic support for AskGPT isn't here.
 
 ## Build It.
 
@@ -67,8 +67,15 @@ What is there:
 
 ## Patch Notes!
 
-Fuck SemVer.
-- 1: Antigravity massacred my usage quota
+Fuck SemVer, we're using our own scheme.
+- (type).(minor).(major)
+..where type is:
+- 0: Source Code
+- 1: Release + Artifact (0.001% likely)
+- 2: Debug
+Okay fr now.
+- 0.0.2: Gemini support via their OpenAI endpoint
+- 0.0.1: Antigravity massacred my usage quota
 
 ## Acknowledgements
 
