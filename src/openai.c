@@ -50,6 +50,7 @@ void stream_turn_free(StreamTurnState *st) {
     for (size_t i = 0; i < st->call_count; i++) {
         free(st->calls[i].id);
         free(st->calls[i].name);
+        free(st->calls[i].thought_signature);
         sb_free(&st->calls[i].arguments);
     }
     free(st->calls);
@@ -178,6 +179,17 @@ void openai_process_sse_json(const char *json_text, size_t len, void *ctx) {
             const char *id = json_object_get_string(tc, "id");
             if (id && *id && !acc->id) {
                 acc->id = xstrdup(id);
+            }
+            /* Gemini 3: opaque thought_signature must be echoed back verbatim */
+            JsonValue *extra = json_object_get(tc, "extra_content");
+            if (extra && extra->type == JSON_OBJECT) {
+                JsonValue *goog = json_object_get(extra, "google");
+                if (goog && goog->type == JSON_OBJECT) {
+                    const char *sig = json_object_get_string(goog, "thought_signature");
+                    if (sig && *sig && !acc->thought_signature) {
+                        acc->thought_signature = xstrdup(sig);
+                    }
+                }
             }
             JsonValue *fn = json_object_get(tc, "function");
             if (fn && fn->type == JSON_OBJECT) {
@@ -511,6 +523,14 @@ bool openai_run_turn(const AskGptConfig *cfg,
                                                 ? st.calls[i].arguments.data
                                                 : "{}"));
             json_object_set(tc_obj, "function", fn_obj);
+            if (st.calls[i].thought_signature) {
+                JsonValue *goog = json_new_object();
+                json_object_set(goog, "thought_signature",
+                                json_new_string(st.calls[i].thought_signature));
+                JsonValue *extra = json_new_object();
+                json_object_set(extra, "google", goog);
+                json_object_set(tc_obj, "extra_content", extra);
+            }
             json_array_push(tc_arr, tc_obj);
         }
         json_object_set(asst_msg, "tool_calls", tc_arr);

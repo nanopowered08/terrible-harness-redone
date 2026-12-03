@@ -229,6 +229,25 @@ static void test_sse_tool_accum(void) {
     reasoning_free(&rm);
 }
 
+static void test_sse_thought_signature(void) {
+    StreamTurnState st;
+    stream_turn_init(&st, NULL);
+
+    const char *c1 = "{\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"call_g\","
+                     "\"function\":{\"name\":\"list_files\",\"arguments\":\"{}\"},"
+                     "\"extra_content\":{\"google\":{\"thought_signature\":\"sigABC\"}}},"
+                     "{\"index\":1,\"id\":\"call_h\",\"function\":{\"name\":\"read_file\","
+                     "\"arguments\":\"{}\"}}]}}]}";
+    openai_process_sse_json(c1, strlen(c1), &st);
+
+    assert(st.call_count == 2);
+    assert(st.calls[0].thought_signature != NULL);
+    assert(strcmp(st.calls[0].thought_signature, "sigABC") == 0);
+    assert(st.calls[1].thought_signature == NULL);
+
+    stream_turn_free(&st);
+}
+
 static void drain_http_request(int cfd) {
     char buf[4096];
     StrBuf req;
@@ -540,6 +559,7 @@ int main(void) {
     RUN_TEST(test_attachments);
     RUN_TEST(test_tools_guard_and_exec);
     RUN_TEST(test_sse_tool_accum);
+    RUN_TEST(test_sse_thought_signature);
     RUN_TEST(test_e2e_mock_sse_server);
     RUN_TEST(test_provider_presets);
     RUN_TEST(test_ollama_no_auth_header);

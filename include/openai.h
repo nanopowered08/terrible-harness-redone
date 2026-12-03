@@ -11,6 +11,7 @@
 typedef struct {
     char *id;
     char *name;
+    char *thought_signature; /* Gemini: echoed back via extra_content.google */
     StrBuf arguments;
 } ToolCallAccum;
 
